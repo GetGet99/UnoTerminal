@@ -70,6 +70,15 @@ App MCP does not work with the terminal control.
 
 ## Conventions
 
+- `README.md` is the public, user-facing GitHub landing page. Keep it focused
+  on what the library offers, supported platforms, current user-visible
+  capabilities and limitations, and a concise getting-started example.
+  Treat it as an overview and introduction, not an implementation guide.
+- Keep implementation details, internal architecture, exhaustive API
+  documentation, and contributor instructions out of `README.md`. Put product
+  decisions in `UnoTerminal Product.md` and implementation details in
+  `UnoTerminal Technical Notes.md`; avoid duplicating those documents in the
+  README.
 - Keep markdown lines at or under 150 characters.
 - No comments that restate code or leak revision history; deliver final state only.
 - Do not stage/unstage git changes unless explicitly requested.
