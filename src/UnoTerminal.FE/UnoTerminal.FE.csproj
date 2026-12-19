@@ -1,0 +1,31 @@
+<Project Sdk="Uno.Sdk">
+  <PropertyGroup Condition="'$(OS)' == 'Windows_NT'">
+    <TargetFrameworks>net10.0-desktop;net10.0-windows10.0.26100.0</TargetFrameworks>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(OS)' != 'Windows_NT'">
+    <TargetFramework>net10.0-desktop</TargetFramework>
+  </PropertyGroup>
+  <PropertyGroup>
+    <GenerateLibraryLayout>true</GenerateLibraryLayout>
+    <UnoFeatures>
+      Skia
+    </UnoFeatures>
+    <UnoEnableSkiaOnWinAppSdk>true</UnoEnableSkiaOnWinAppSdk>
+  </PropertyGroup>
+  <PropertyGroup>
+    <DefineConstants Condition="'$(TargetFramework)' != '' and $(TargetFramework.Contains('windows10'))">$(DefineConstants);WASDK;WINDOWS</DefineConstants>
+    <DefineConstants Condition="'$(TargetFramework)' != '' and $(TargetFramework.Contains('desktop')) and '$(RuntimeIdentifier)' != '' and $(RuntimeIdentifier.StartsWith('win'))">$(DefineConstants);DESKTOP_WINDOWS;WINDOWS</DefineConstants>
+    <DefineConstants Condition="'$(TargetFramework)' != '' and $(TargetFramework.Contains('desktop')) and '$(RuntimeIdentifier)' != '' and $(RuntimeIdentifier.StartsWith('linux'))">$(DefineConstants);DESKTOP_LINUX</DefineConstants>
+    <DefineConstants Condition="'$(TargetFramework)' != '' and $(TargetFramework.Contains('desktop')) and '$(RuntimeIdentifier)' != '' and ($(RuntimeIdentifier.StartsWith('osx')) or $(RuntimeIdentifier.StartsWith('mac')))">$(DefineConstants);DESKTOP_MACOS</DefineConstants>
+    <DefineConstants Condition="'$(TargetFramework)' != '' and $(TargetFramework.Contains('desktop')) and '$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">$(DefineConstants);DESKTOP_WINDOWS;WINDOWS</DefineConstants>
+    <DefineConstants Condition="'$(TargetFramework)' != '' and $(TargetFramework.Contains('desktop')) and '$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">$(DefineConstants);DESKTOP_LINUX</DefineConstants>
+    <DefineConstants Condition="'$(TargetFramework)' != '' and $(TargetFramework.Contains('desktop')) and '$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">$(DefineConstants);DESKTOP_MACOS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../UnoTerminal.Contracts/UnoTerminal.Contracts.csproj" />
+    <PackageReference Include="XTerm.NET" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.Views.WinUI" Condition="'$(TargetFramework)' != '' and $(TargetFramework.Contains('windows10'))" />
+  </ItemGroup>
+</Project>

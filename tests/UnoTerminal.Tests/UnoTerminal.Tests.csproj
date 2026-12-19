@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/UnoTerminal.Contracts/UnoTerminal.Contracts.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="XTerm.NET" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../src/UnoTerminal.FE/Engine/TerminalEngine.cs" Link="Engine/TerminalEngine.cs" />
+    <Compile Include="../../src/UnoTerminal.FE/Engine/ResizeMath.cs" Link="Engine/ResizeMath.cs" />
+    <Compile Include="../../src/UnoTerminal.FE/Input/PlainKey.cs" Link="Input/PlainKey.cs" />
+    <Compile Include="../../src/UnoTerminal.FE/Input/KeyEncoding.cs" Link="Input/KeyEncoding.cs" />
+    <Compile Include="../../src/UnoTerminal.FE/Input/TerminalSelection.cs" Link="Input/TerminalSelection.cs" />
+    <Compile Include="../../src/UnoTerminal.FE/Rendering/CellMetrics.cs" Link="Rendering/CellMetrics.cs" />
+    <Compile Include="../../src/UnoTerminal.FE/Rendering/XtermPalette.cs" Link="Rendering/XtermPalette.cs" />
+    <Compile Include="../../src/UnoTerminal.FE/Rendering/TerminalRenderer.cs" Link="Rendering/TerminalRenderer.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,115 @@
+<UserControl x:Class="UnoTerminal.Demo.MainWindow"
+       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+       xmlns:terminal="using:UnoTerminal.FE">
+
+  <Grid Background="#111827">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <Grid Grid.Row="0" Background="#1f2937" Padding="10,6">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <TextBlock x:Name="StatusText"
+                 VerticalAlignment="Center"
+                 Foreground="White"
+                 Text="Starting shell..." />
+      <Button x:Name="OptionsButton"
+              Grid.Column="1"
+              Content="Terminal options"
+              Margin="12,0,0,0" />
+    </Grid>
+
+    <Border x:Name="OptionsPanel"
+            Grid.Row="1"
+            Padding="12"
+            Background="#1f2937"
+            Visibility="Collapsed">
+      <Grid ColumnSpacing="20">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0" Spacing="6">
+          <TextBlock Text="Display" FontSize="16" FontWeight="SemiBold" Foreground="White" />
+          <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="100" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Font size" VerticalAlignment="Center" Foreground="White" />
+            <NumberBox x:Name="FontSizeBox"
+                       Grid.Column="1"
+                       Minimum="8"
+                       Maximum="32"
+                       SmallChange="1"
+                       Value="14" />
+          </Grid>
+          <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="100" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Scrollback lines" VerticalAlignment="Center" Foreground="White" />
+            <NumberBox x:Name="ScrollbackBox"
+                       Grid.Column="1"
+                       Minimum="0"
+                       Maximum="10000"
+                       SmallChange="100"
+                       LargeChange="1000"
+                       Value="1000" />
+          </Grid>
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Spacing="4">
+          <TextBlock Text="Input" FontSize="16" FontWeight="SemiBold" Foreground="White" />
+          <CheckBox x:Name="SelectionCheckBox"
+                    Content="Allow local text selection"
+                    IsChecked="True" />
+          <CheckBox x:Name="CopyShortcutsCheckBox"
+                    Content="Ctrl+Shift+C / Ctrl+Insert copies selection"
+                    IsChecked="True" />
+          <CheckBox x:Name="AlternateWheelCheckBox"
+                    Content="Wheel sends arrows in alternate screen" />
+          <TextBlock Text="Shortcut priority"
+                     Margin="0,4,0,0"
+                     Foreground="White" />
+          <ComboBox x:Name="ShortcutPriorityPicker" SelectedIndex="0">
+            <ComboBoxItem Content="Host shortcuts win" />
+            <ComboBoxItem Content="Terminal shortcuts win" />
+          </ComboBox>
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Spacing="4">
+          <TextBlock Text="Clipboard" FontSize="16" FontWeight="SemiBold" Foreground="White" />
+          <CheckBox x:Name="ClipboardWritesCheckBox"
+                    Content="Allow app clipboard writes (OSC 52)"
+                    IsChecked="True" />
+          <TextBlock Text="App clipboard reads (OSC 52)"
+                     Margin="0,4,0,0"
+                     Foreground="White" />
+          <ComboBox x:Name="ClipboardReadPolicyPicker" SelectedIndex="1">
+            <ComboBoxItem Content="Never" />
+            <ComboBoxItem Content="Ask before each read" />
+            <ComboBoxItem Content="Always allow" />
+          </ComboBox>
+          <TextBlock Text="User-initiated paste is unaffected by this policy."
+                     TextWrapping="Wrap"
+                     FontSize="12"
+                     Foreground="#cbd5e1" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <terminal:TerminalControl x:Name="TerminalView" Grid.Row="2" />
+  </Grid>
+
+</UserControl>

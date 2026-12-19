@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+  </Folder>
+  <Project Path="src/UnoTerminal.Contracts/UnoTerminal.Contracts.csproj" />
+  <Project Path="src/UnoTerminal.FE/UnoTerminal.FE.csproj" />
+  <Project Path="src/UnoTerminal.Demo/UnoTerminal.Demo.csproj" />
+  <Project Path="tests/UnoTerminal.Tests/UnoTerminal.Tests.csproj" />
+</Solution>
