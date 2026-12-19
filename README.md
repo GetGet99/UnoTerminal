@@ -21,7 +21,7 @@ Terminal graphics such as Sixel and Kitty images are not currently rendered.
 ## Platforms
 
 - Uno Skia desktop
-- Windows App SDK (WASDK)
+- Windows App SDK (WASDK; not yet tested)
 
 WASDK apps must enable Uno's Skia support for the Windows target.
 
