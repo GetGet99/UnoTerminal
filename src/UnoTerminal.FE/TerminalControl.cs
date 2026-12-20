@@ -942,7 +942,12 @@ public partial class TerminalControl : SKCanvasElement
 
         if (TryGetPrintableKey(key, modifiers, out var printableKey, out var printableCode))
         {
-            _pressedTerminalKeys[key] = new PressedTerminalKey(null, printableKey, printableCode, false);
+            var consumed = false;
+#if !WASDK
+            consumed = true;
+#endif
+            _pressedTerminalKeys[key] = new PressedTerminalKey(null, printableKey, printableCode, consumed);
+            return consumed;
         }
 
         return false;
