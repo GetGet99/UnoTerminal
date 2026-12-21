@@ -58,7 +58,7 @@ App MCP does not work with the terminal control.
   the host clipboard themselves (text or image) receive it. App clipboard reads via OSC 52 / Kitty OSC 5522 are answered per requested
   MIME type, and every deferred read is completed exactly once (data, or a null decline). On macOS only, plain Command+V pastes and plain
   Command+C copies an active selection (no-op otherwise, never `\x03`); no other Command combinations are intercepted. Pasting an image-only
-  clipboard as a temp-file path is opt-in via `EnableImageFilePaste` (default off) because it writes files; the FE otherwise makes no syscalls.
+  clipboard as a file path is opt-in via the host's `ImageFilePasteCallback` (PNG bytes in, path out); the FE never writes files.
 - Clipboard reads are async while key handlers are sync: run them as owned background work (`_pasteTask`) with cancellation on detach. No
   `async void` in the FE, no fire-and-forget discards.
 - Mouse (phase 1): click focuses; wheel scrolls scrollback in the normal buffer and forwards arrow keys in the alternate buffer. App mouse

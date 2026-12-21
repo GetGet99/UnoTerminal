@@ -21,8 +21,8 @@ internal sealed class TerminalClipboardController
     private CancellationTokenSource? _pasteCancellation;
     private Task? _pasteTask;
     private int _readPolicy = (int)ClipboardReadPolicy.Callback;
-    private int _enableImageFilePaste;
     private Func<TerminalClipboardReadRequest, CancellationToken, Task<bool>>? _consentCallback;
+    private Func<byte[], CancellationToken, Task<string?>>? _imageFilePasteCallback;
 
     public TerminalClipboardController(TerminalEngine engine, DispatcherQueue? dispatcherQueue)
     {
@@ -30,10 +30,10 @@ internal sealed class TerminalClipboardController
         _dispatcherQueue = dispatcherQueue;
     }
 
-    public bool EnableImageFilePaste
+    public Func<byte[], CancellationToken, Task<string?>>? ImageFilePasteCallback
     {
-        get => Volatile.Read(ref _enableImageFilePaste) == 1;
-        set => Volatile.Write(ref _enableImageFilePaste, value ? 1 : 0);
+        get => Volatile.Read(ref _imageFilePasteCallback);
+        set => Volatile.Write(ref _imageFilePasteCallback, value);
     }
 
     public Func<TerminalClipboardReadRequest, CancellationToken, Task<bool>>? ConsentCallback
@@ -148,9 +148,10 @@ internal sealed class TerminalClipboardController
                 text = await content.GetTextAsync().AsTask(cancellationToken);
             }
 
-            if (string.IsNullOrEmpty(text) && EnableImageFilePaste)
+            var imageFilePasteCallback = ImageFilePasteCallback;
+            if (string.IsNullOrEmpty(text) && imageFilePasteCallback is not null)
             {
-                text = await PasteImagePathAsync(content, cancellationToken);
+                text = await PasteImagePathAsync(content, imageFilePasteCallback, cancellationToken);
             }
 
             if (!string.IsNullOrEmpty(text))
@@ -172,7 +173,10 @@ internal sealed class TerminalClipboardController
         }
     }
 
-    private static async Task<string?> PasteImagePathAsync(DataPackageView content, CancellationToken cancellationToken)
+    private static async Task<string?> PasteImagePathAsync(
+        DataPackageView content,
+        Func<byte[], CancellationToken, Task<string?>> imageFilePasteCallback,
+        CancellationToken cancellationToken)
     {
         var png = await ReadClipboardPngAsync(content, cancellationToken);
         if (png is null)
@@ -180,9 +184,7 @@ internal sealed class TerminalClipboardController
             return null;
         }
 
-        var path = Path.Combine(Path.GetTempPath(), $"UnoTerminal-{Guid.NewGuid():N}.png");
-        await File.WriteAllBytesAsync(path, png, cancellationToken);
-        return path;
+        return await imageFilePasteCallback(png, cancellationToken);
     }
 
     private static async Task<byte[]?> ReadClipboardPngAsync(DataPackageView content, CancellationToken cancellationToken)

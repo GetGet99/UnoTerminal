@@ -103,12 +103,6 @@ public partial class TerminalControl : SKCanvasElement
         typeof(TerminalControl),
         new PropertyMetadata(true));
 
-    public static readonly DependencyProperty EnableImageFilePasteProperty = DependencyProperty.Register(
-        nameof(EnableImageFilePaste),
-        typeof(bool),
-        typeof(TerminalControl),
-        new PropertyMetadata(false, (o, args) => ((TerminalControl)o).OnImageFilePasteChanged((bool)args.NewValue)));
-
     private readonly TerminalEngine _engine;
     private readonly TerminalClipboardController _clipboard;
     private readonly TerminalRenderer _renderer;
@@ -162,7 +156,6 @@ public partial class TerminalControl : SKCanvasElement
         _engine.ClipboardReadRequested += _clipboard.HandleClipboardReadRequested;
         _engine.TransportClosed += OnEngineTransportClosed;
         _engine.ClipboardWritesEnabled = AllowClipboardWrites;
-        _clipboard.EnableImageFilePaste = EnableImageFilePaste;
         _clipboard.SetReadPolicy(ClipboardReadPolicy);
 
         _renderer = new TerminalRenderer();
@@ -281,16 +274,16 @@ public partial class TerminalControl : SKCanvasElement
         set => SetValue(EnableSelectionCopyShortcutsProperty, value);
     }
 
-    public bool EnableImageFilePaste
-    {
-        get => (bool)GetValue(EnableImageFilePasteProperty);
-        set => SetValue(EnableImageFilePasteProperty, value);
-    }
-
     public Func<TerminalClipboardReadRequest, CancellationToken, Task<bool>>? ClipboardReadConsentCallback
     {
         get => _clipboard.ConsentCallback;
         set => _clipboard.ConsentCallback = value;
+    }
+
+    public Func<byte[], CancellationToken, Task<string?>>? ImageFilePasteCallback
+    {
+        get => _clipboard.ImageFilePasteCallback;
+        set => _clipboard.ImageFilePasteCallback = value;
     }
 
     public string Title { get; private set; } = string.Empty;
@@ -527,11 +520,6 @@ public partial class TerminalControl : SKCanvasElement
     private void OnClipboardWritesChanged(bool enabled)
     {
         _engine.ClipboardWritesEnabled = enabled;
-    }
-
-    private void OnImageFilePasteChanged(bool enabled)
-    {
-        _clipboard.EnableImageFilePaste = enabled;
     }
 
     private void OnSelectionEnabledChanged()

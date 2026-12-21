@@ -194,12 +194,12 @@ of a key. The cases, verified against the Uno source clone:
   their normal terminal input, mouse-reporting, and scrollback paths.
 - **Paste:** wrap pasted text in bracketed-paste markers when the app
   enabled bracketed paste (`CSI 2004`); otherwise multi-line pastes
-  execute line by line. When the clipboard has no text but an image,
-  user-initiated paste instead writes the image to a temporary PNG file
-  and pastes its path (the file is left in the temp directory for the
-  app/shell to read), matching other terminals. Hosts can disable this
-  with `EnableImageFilePaste` (disabled by default); an image-only
-  clipboard then pastes nothing.
+  execute line by line. When the clipboard has no text but an image and
+  the host set `ImageFilePasteCallback`, user-initiated paste passes the
+  image's PNG bytes to that callback and pastes the path it returns
+  (matching other terminals, which paste a temporary file's path); the
+  FE itself never writes files. A null callback, a null return, or a
+  callback failure pastes nothing.
 - **Focus:** emit focus in/out events (`GenerateFocusEvent`) on
   GotFocus/LostFocus when focus reporting (mode 1004) is on. Clicking
   the control focuses it. Release tracked keys before focus transitions;

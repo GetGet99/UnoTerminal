@@ -73,7 +73,9 @@ public partial class MainWindow : UserControl
         TerminalView.IsSelectionEnabled = SelectionCheckBox.IsChecked == true;
         TerminalView.EnableSelectionCopyShortcuts = CopyShortcutsCheckBox.IsChecked == true;
         TerminalView.EnableAlternateScreenWheelKeys = AlternateWheelCheckBox.IsChecked == true;
-        TerminalView.EnableImageFilePaste = ImageFilePasteCheckBox.IsChecked == true;
+        TerminalView.ImageFilePasteCallback = ImageFilePasteCheckBox.IsChecked == true
+            ? WritePastedImageAsync
+            : null;
         TerminalView.AllowClipboardWrites = ClipboardWritesCheckBox.IsChecked == true;
         TerminalView.ShortcutPriority = ShortcutPriorityPicker.SelectedIndex == 1
             ? TerminalShortcutPriority.TerminalWins
@@ -84,6 +86,13 @@ public partial class MainWindow : UserControl
             2 => ClipboardReadPolicy.Always,
             _ => ClipboardReadPolicy.Callback,
         };
+    }
+
+    private static async Task<string?> WritePastedImageAsync(byte[] pngBytes, CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"UnoTerminal-{Guid.NewGuid():N}.png");
+        await File.WriteAllBytesAsync(path, pngBytes, cancellationToken);
+        return path;
     }
 
     private async Task<bool> ConfirmClipboardReadAsync(

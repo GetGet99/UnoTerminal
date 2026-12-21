@@ -103,10 +103,10 @@ The feature target is parity with the Avalonia sibling control
   input sends Up/Down keys to the app. Mouse reporting continues to
   receive wheel events regardless of this setting.
 - System clipboard integration is in scope: copy selection, paste
-  (respecting bracketed-paste mode; an image-only clipboard pastes a
-  temporary PNG file's path only when `EnableImageFilePaste` is on —
-  disabled by default, since it writes files), and terminal clipboard
-  requests from the running app.
+  (respecting bracketed-paste mode; an image-only clipboard can paste a
+  host-supplied file path via `ImageFilePasteCallback` — the FE never
+  writes files itself), and terminal clipboard requests from the
+  running app.
 - OSC 52 clipboard reads use a separate `Never` / `Callback` / `Always`
   policy, defaulting to `Callback`. The callback lets the host ask for
   consent or apply its own policy; without a callback, reads are denied.
