@@ -117,6 +117,8 @@ public partial class TerminalControl : SKCanvasElement
     private bool _shiftDown;
     private bool _controlDown;
     private bool _altDown;
+    private bool _windowsDown;
+    private bool _suppressNextCharacter;
     private bool _localSelectionActive;
     private bool _cursorBlinkOn = true;
     private bool _hasFocus;
@@ -340,6 +342,14 @@ public partial class TerminalControl : SKCanvasElement
     private void ProcessTerminalKeyDown(KeyRoutedEventArgs e)
     {
         UpdateModifierState(e.Key, true);
+
+        // The macOS native host synthesizes a unicode value for modifier-only
+        // flagsChanged events, which InputManager forwards as a bogus
+        // CharacterReceived right after this KeyDown. Arm suppression for the
+        // character belonging to a modifier (or unmapped) key press; any
+        // printable key press disarms it for its own character.
+        _suppressNextCharacter = IsModifierKey(e.Key) || e.Key == VirtualKey.None;
+
         if (e.Handled)
         {
             return;
@@ -354,6 +364,10 @@ public partial class TerminalControl : SKCanvasElement
     private void OnTerminalKeyUp(object sender, KeyRoutedEventArgs e)
     {
         UpdateModifierState(e.Key, false);
+        if (IsModifierKey(e.Key))
+        {
+            _suppressNextCharacter = false;
+        }
         if (_pressedTerminalKeys.Remove(e.Key, out var pressed))
         {
             SendKeyRelease(pressed, CurrentModifiers);
@@ -412,6 +426,8 @@ public partial class TerminalControl : SKCanvasElement
         _shiftDown = false;
         _controlDown = false;
         _altDown = false;
+        _windowsDown = false;
+        _suppressNextCharacter = false;
     }
 
     private void SendKeyRelease(PressedTerminalKey pressed, PlainModifiers modifiers)
@@ -834,13 +850,26 @@ public partial class TerminalControl : SKCanvasElement
 
     private void OnCharacterReceived(object sender, CharacterReceivedRoutedEventArgs e)
     {
-        if (_controlDown || _altDown)
+        if (_suppressNextCharacter)
+        {
+            _suppressNextCharacter = false;
+            return;
+        }
+
+        if (_controlDown || _altDown || _windowsDown)
         {
             return;
         }
 
         var character = e.Character;
         if (character < 0x20 || character == 0x7F)
+        {
+            return;
+        }
+
+        // macOS reports function and special keys (arrows, F1-F20) as
+        // private-use characters with no printable text behind them.
+        if (character is >= '\uE000' and <= '\uF8FF')
         {
             return;
         }
@@ -995,13 +1024,18 @@ public partial class TerminalControl : SKCanvasElement
             case VirtualKey.RightMenu:
                 _altDown = down;
                 break;
+            case VirtualKey.LeftWindows:
+            case VirtualKey.RightWindows:
+                _windowsDown = down;
+                break;
         }
     }
 
     private static bool IsModifierKey(VirtualKey key) => key is
         VirtualKey.Shift or VirtualKey.LeftShift or VirtualKey.RightShift
         or VirtualKey.Control or VirtualKey.LeftControl or VirtualKey.RightControl
-        or VirtualKey.Menu or VirtualKey.LeftMenu or VirtualKey.RightMenu;
+        or VirtualKey.Menu or VirtualKey.LeftMenu or VirtualKey.RightMenu
+        or VirtualKey.LeftWindows or VirtualKey.RightWindows;
 
     private static bool TryGetModifierKey(VirtualKey key, out string name, out string code)
     {
@@ -1013,6 +1047,8 @@ public partial class TerminalControl : SKCanvasElement
             VirtualKey.RightControl => ("Control", "ControlRight"),
             VirtualKey.Menu or VirtualKey.LeftMenu => ("Alt", "AltLeft"),
             VirtualKey.RightMenu => ("Alt", "AltRight"),
+            VirtualKey.LeftWindows => ("Meta", "MetaLeft"),
+            VirtualKey.RightWindows => ("Meta", "MetaRight"),
             _ => (string.Empty, string.Empty),
         };
         return name.Length > 0;
