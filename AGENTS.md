@@ -82,3 +82,9 @@ App MCP does not work with the terminal control.
 - Keep markdown lines at or under 150 characters.
 - No comments that restate code or leak revision history; deliver final state only.
 - Do not stage/unstage git changes unless explicitly requested.
+
+## Reference projects
+
+You may read these for reference
+- /mnt/Data/Codes/.GitHubClone/uno/ Uno Platform clone
+- /mnt/Data/Codes/.GitHubClone/opencode/ OpenCode clone
