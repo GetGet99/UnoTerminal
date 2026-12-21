@@ -272,6 +272,80 @@ public class EngineTransportTests
     }
 
     [Fact]
+    public void SendChar_ControlV_StaysLegacyWithKittyNegotiated()
+    {
+        using var engine = CreateEngine();
+        var transport = new FakeTransport();
+        engine.AttachTransport(transport);
+        transport.Feed("\x1b[>3u");
+
+        engine.SendChar('v', new PlainModifiers(false, true, false));
+
+        Assert.Equal("\x16", transport.WrittenText);
+    }
+
+    [Fact]
+    public void ClipboardRead_KittyImageMime_CanRespondWithBytes()
+    {
+        using var engine = CreateEngine();
+        var transport = new FakeTransport();
+        engine.AttachTransport(transport);
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+        engine.ClipboardReadRequested += (request, generation) =>
+        {
+            request.Defer();
+            engine.RespondClipboardRead(
+                request,
+                request.MimeType == "image/png" ? png : null,
+                generation);
+        };
+
+        var mimes = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("image/png text/plain"));
+        transport.Feed($"\x1b]5522;type=read:id=r1;{mimes}\x1b\\");
+
+        Assert.Contains(
+            $"\x1b]5522;type=read:status=DATA:mime=aW1hZ2UvcG5n:id=r1;{Convert.ToBase64String(png)}\x1b\\",
+            transport.WrittenText);
+        Assert.Contains("\x1b]5522;type=read:status=DONE:id=r1\x1b\\", transport.WrittenText);
+        Assert.DoesNotContain("dGV4dC9wbGFpbg==", transport.WrittenText);
+    }
+
+    [Fact]
+    public void ClipboardRead_KittyDeclined_EqualsEperm()
+    {
+        using var engine = CreateEngine();
+        var transport = new FakeTransport();
+        engine.AttachTransport(transport);
+        engine.ClipboardReadRequested += (request, generation) =>
+        {
+            request.Defer();
+            engine.RespondClipboardRead(request, (byte[]?)null, generation);
+        };
+
+        var mimes = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("image/png"));
+        transport.Feed($"\x1b]5522;type=read:id=r2;{mimes}\x1b\\");
+
+        Assert.Equal("\x1b]5522;type=read:status=EPERM:id=r2\x1b\\", transport.WrittenText);
+    }
+
+    [Fact]
+    public void ClipboardRead_Osc52Declined_StaysSilent()
+    {
+        using var engine = CreateEngine();
+        var transport = new FakeTransport();
+        engine.AttachTransport(transport);
+        engine.ClipboardReadRequested += (request, generation) =>
+        {
+            request.Defer();
+            engine.RespondClipboardRead(request, (byte[]?)null, generation);
+        };
+
+        transport.Feed("\x1b]52;c;?\x07");
+
+        Assert.Equal(string.Empty, transport.WrittenText);
+    }
+
+    [Fact]
     public void ClipboardWrites_CanBeDisabledWithoutAffectingPaste()
     {
         using var engine = CreateEngine();

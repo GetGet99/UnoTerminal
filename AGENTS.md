@@ -54,7 +54,10 @@ App MCP does not work with the terminal control.
 - Mark consumed keys handled at the terminal so root-level focus navigation (Tab/arrows) is suppressed; host apps must not intercept
   terminal keys in ancestor `PreviewKeyDown` tunnel handlers, which run first.
 - Keyboard accelerators run before the target's `KeyDown` and win silently. Phase 1 intercepts only clipboard paste chords (Ctrl+Shift+V,
-  Shift+Insert) while the terminal has focus; plain Ctrl+C always goes to the app (`\x03`).
+  Shift+Insert) while the terminal has focus; plain Ctrl+C and Ctrl+V always go to the app (`\x03` / `\x16`), so apps binding Ctrl+V to read
+  the host clipboard themselves (text or image) receive it. App clipboard reads via OSC 52 / Kitty OSC 5522 are answered per requested
+  MIME type, and every deferred read is completed exactly once (data, or a null decline). On macOS only, plain Command+V pastes and plain
+  Command+C copies an active selection (no-op otherwise, never `\x03`); no other Command combinations are intercepted.
 - Clipboard reads are async while key handlers are sync: run them as owned background work (`_pasteTask`) with cancellation on detach. No
   `async void` in the FE, no fire-and-forget discards.
 - Mouse (phase 1): click focuses; wheel scrolls scrollback in the normal buffer and forwards arrow keys in the alternate buffer. App mouse

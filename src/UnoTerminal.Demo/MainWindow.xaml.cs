@@ -22,6 +22,8 @@ public partial class MainWindow : UserControl
         CopyShortcutsCheckBox.Unchecked += OnCheckBoxChanged;
         AlternateWheelCheckBox.Checked += OnCheckBoxChanged;
         AlternateWheelCheckBox.Unchecked += OnCheckBoxChanged;
+        ImageFilePasteCheckBox.Checked += OnCheckBoxChanged;
+        ImageFilePasteCheckBox.Unchecked += OnCheckBoxChanged;
         ClipboardWritesCheckBox.Checked += OnCheckBoxChanged;
         ClipboardWritesCheckBox.Unchecked += OnCheckBoxChanged;
         ShortcutPriorityPicker.SelectionChanged += OnSelectionChanged;
@@ -71,6 +73,7 @@ public partial class MainWindow : UserControl
         TerminalView.IsSelectionEnabled = SelectionCheckBox.IsChecked == true;
         TerminalView.EnableSelectionCopyShortcuts = CopyShortcutsCheckBox.IsChecked == true;
         TerminalView.EnableAlternateScreenWheelKeys = AlternateWheelCheckBox.IsChecked == true;
+        TerminalView.EnableImageFilePaste = ImageFilePasteCheckBox.IsChecked == true;
         TerminalView.AllowClipboardWrites = ClipboardWritesCheckBox.IsChecked == true;
         TerminalView.ShortcutPriority = ShortcutPriorityPicker.SelectedIndex == 1
             ? TerminalShortcutPriority.TerminalWins

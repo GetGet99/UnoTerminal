@@ -79,6 +79,9 @@
                     IsChecked="True" />
           <CheckBox x:Name="AlternateWheelCheckBox"
                     Content="Wheel sends arrows in alternate screen" />
+          <CheckBox x:Name="ImageFilePasteCheckBox"
+                    Content="Paste images as temp files"
+                    IsChecked="True" />
           <TextBlock Text="Shortcut priority"
                      Margin="0,4,0,0"
                      Foreground="White" />
@@ -91,9 +94,9 @@
         <StackPanel Grid.Column="2" Spacing="4">
           <TextBlock Text="Clipboard" FontSize="16" FontWeight="SemiBold" Foreground="White" />
           <CheckBox x:Name="ClipboardWritesCheckBox"
-                    Content="Allow app clipboard writes (OSC 52)"
+                    Content="Allow app clipboard writes (OSC 52 / Kitty)"
                     IsChecked="True" />
-          <TextBlock Text="App clipboard reads (OSC 52)"
+          <TextBlock Text="App clipboard reads (OSC 52 / Kitty)"
                      Margin="0,4,0,0"
                      Foreground="White" />
           <ComboBox x:Name="ClipboardReadPolicyPicker" SelectedIndex="1">

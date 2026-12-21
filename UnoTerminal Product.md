@@ -94,15 +94,18 @@ The feature target is parity with the Avalonia sibling control
 - Local selection is shown with translucent cell-background highlights.
 - Local selection can be disabled by the host with `IsSelectionEnabled`.
 - In local mouse mode, the context menu offers Copy when text is selected and
-  Paste. Hosts can replace or extend the control's `ContextFlyout`, using
-  `CopySelectionToClipboard` and `PasteFromClipboard` for its built-in actions.
+  Paste, labelled with the active copy/paste shortcut (Copy's label follows
+  `EnableSelectionCopyShortcuts`). Hosts can replace or extend the control's
+  `ContextFlyout`, using `CopySelectionToClipboard` and
+  `PasteFromClipboard` for its built-in actions.
 - In the alternate screen with mouse reporting off, wheel-to-arrow
   forwarding is configurable and off by default. When enabled, wheel
   input sends Up/Down keys to the app. Mouse reporting continues to
   receive wheel events regardless of this setting.
 - System clipboard integration is in scope: copy selection, paste
-  (respecting bracketed-paste mode), and terminal clipboard requests
-  from the running app.
+  (respecting bracketed-paste mode; an image-only clipboard pastes a
+  temporary PNG file's path, disableable via `EnableImageFilePaste`),
+  and terminal clipboard requests from the running app.
 - OSC 52 clipboard reads use a separate `Never` / `Callback` / `Always`
   policy, defaulting to `Callback`. The callback lets the host ask for
   consent or apply its own policy; without a callback, reads are denied.
@@ -117,11 +120,17 @@ The feature target is parity with the Avalonia sibling control
   handling; this is best-effort on Skia. On WASDK, hosts must disable
   conflicting accelerators while the terminal is focused because
   accelerators can run before the control receives the key.
-- Plain Ctrl+C is sent to the app. Ctrl+V is left for the host app;
-  terminal paste uses Ctrl+Shift+V or Shift+Insert.
+- Plain Ctrl+C and plain Ctrl+V are sent to the app as `\x03` and `\x16`,
+  matching other terminals; an app that binds Ctrl+V (for example to read
+  the host clipboard itself, including images) therefore receives it.
+  Terminal paste uses Ctrl+Shift+V or Shift+Insert.
 - Ctrl+Shift+C and Ctrl+Insert copy the local selection by default. Hosts can
   disable those shortcuts with `EnableSelectionCopyShortcuts`; disabled chords
   are passed to the running app.
+- On macOS, plain Command+V pastes and plain Command+C copies the local
+  selection (when selection copy shortcuts are enabled and a selection
+  exists; otherwise it is a no-op), matching other macOS terminals. No other
+  Command combinations are intercepted.
 - Font-size zoom is enabled by default with `EnableFontZoom`; Ctrl+Plus,
   Ctrl+Minus, and Ctrl+mouse wheel adjust the control's `FontSize`. Disabling it
   leaves those inputs to the normal terminal input and scrolling paths.

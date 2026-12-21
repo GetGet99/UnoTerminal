@@ -384,6 +384,9 @@ public sealed class TerminalEngine : IDisposable
     }
 
     public bool RespondClipboardRead(TerminalEvents.ClipboardReadEventArgs request, string text, long generation)
+        => RespondClipboardRead(request, Encoding.UTF8.GetBytes(text), generation);
+
+    public bool RespondClipboardRead(TerminalEvents.ClipboardReadEventArgs request, byte[]? data, long generation)
     {
         lock (_gate)
         {
@@ -392,7 +395,7 @@ public sealed class TerminalEngine : IDisposable
                 return false;
             }
 
-            request.Respond(text);
+            request.Respond(data);
             return true;
         }
     }

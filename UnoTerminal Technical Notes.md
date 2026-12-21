@@ -194,21 +194,47 @@ of a key. The cases, verified against the Uno source clone:
   their normal terminal input, mouse-reporting, and scrollback paths.
 - **Paste:** wrap pasted text in bracketed-paste markers when the app
   enabled bracketed paste (`CSI 2004`); otherwise multi-line pastes
-  execute line by line.
+  execute line by line. When the clipboard has no text but an image,
+  user-initiated paste instead writes the image to a temporary PNG file
+  and pastes its path (the file is left in the temp directory for the
+  app/shell to read), matching other terminals. Hosts can disable this
+  with `EnableImageFilePaste` (disabled by default); an image-only
+  clipboard then pastes nothing.
 - **Focus:** emit focus in/out events (`GenerateFocusEvent`) on
   GotFocus/LostFocus when focus reporting (mode 1004) is on. Clicking
   the control focuses it. Release tracked keys before focus transitions;
   clear a released modifier before encoding its key-up event, and release
   non-modifiers before modifiers when focus is lost.
-- **Clipboard:** plain Ctrl+C goes to the app as `\x03`; Ctrl+V is
-  passed to the host app. Terminal paste uses Ctrl+Shift+V or
-  Shift+Insert. OSC 52 reads use `Never` / `Callback` / `Always`,
-  defaulting to `Callback`; a missing callback denies reads. OSC 52
-  writes are independently configurable and allowed by default.
+- **Clipboard:** plain Ctrl+C and plain Ctrl+V go to the app as `\x03`
+  and `\x16`. Terminal paste uses Ctrl+Shift+V or Shift+Insert.
+  Clipboard reads (OSC 52 and Kitty OSC 5522, which share one policy)
+  use `Never` / `Callback` / `Always`, defaulting to `Callback`; a
+  missing callback denies reads. OSC 52 writes are independently
+  configurable and allowed by default. A read is answered with the
+  bytes for its requested format (for example `image/png` from the
+  clipboard's image data, transcoding the platform bitmap when its
+  encoded format differs), not always with clipboard text.
   Ctrl+Shift+C and Ctrl+Insert copy the local selection by default;
   `EnableSelectionCopyShortcuts` disables these shortcuts and lets the
   running app receive them. User-initiated paste is independent of the
   OSC 52 read policy.
+- **Context menu shortcut labels:** the default Copy/Paste items carry
+  `Symbol.Copy` / `Symbol.Paste` icons and show the
+  active shortcut (`Ctrl+Shift+C` / `Ctrl+Shift+V`, or `⌘C` / `⌘V` on
+  macOS) via `KeyboardAcceleratorTextOverride`, refreshed on menu open;
+  Copy's label is empty unless `EnableSelectionCopyShortcuts` and
+  `IsSelectionEnabled` are on. This is display text only — no
+  `KeyboardAccelerator` is registered, so shortcut handling and precedence
+  stay entirely in `KeyDown`.
+- **macOS Command clipboard keys:** when `OperatingSystem.IsMacOS()` and
+  Command is held with no Ctrl/Alt/Shift, Command+V pastes (like
+  Ctrl+Shift+V) and Command+C copies the selection when
+  `EnableSelectionCopyShortcuts` and `IsSelectionEnabled` are on and a
+  selection exists, otherwise it consumes the key as a no-op — it is never
+  forwarded as `\x03`. Command state comes from the tracked `_windowsDown`
+  (left Command); Uno's macOS key table does not map right Command, and
+  `KeyRoutedEventArgs` exposes no public modifiers property in this Uno
+  version, so right Command is undetected.
 
 ### OSC 52 asynchronous read path
 
@@ -229,9 +255,13 @@ Verified against the installed XTerm.NET 3.0.5 assembly, pinned in
   call `Defer()` before the event handler returns, then perform the work
   on the UI dispatcher as needed. Do not block the parser/read thread or
   use `async void`. A missing callback, denial, cancellation, or failure
-  must not disclose clipboard data or send a reply.
-- Complete an accepted request with exactly one `Respond(...)`. The
-  deferred response raises XTerm.NET's `DataReceived` event on the
+  must not disclose clipboard data.
+- Complete every deferred request with exactly one `Respond(...)`:
+  the data for an accepted read, or `Respond((byte[])null)` to decline.
+  Declining is silence for OSC 52, but a Kitty OSC 5522 read waits for
+  every requested format to resolve — never responding hangs it until
+  the app times out. The deferred response raises XTerm.NET's
+  `DataReceived` event on the
   thread that calls `Respond`; it does not resume parsing. The FE then
   routes those bytes through `ITerminalTransport.Write`, which is
   required to be thread-safe and non-blocking.

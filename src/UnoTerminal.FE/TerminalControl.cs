@@ -103,11 +103,18 @@ public partial class TerminalControl : SKCanvasElement
         typeof(TerminalControl),
         new PropertyMetadata(true));
 
+    public static readonly DependencyProperty EnableImageFilePasteProperty = DependencyProperty.Register(
+        nameof(EnableImageFilePaste),
+        typeof(bool),
+        typeof(TerminalControl),
+        new PropertyMetadata(false, (o, args) => ((TerminalControl)o).OnImageFilePasteChanged((bool)args.NewValue)));
+
     private readonly TerminalEngine _engine;
     private readonly TerminalClipboardController _clipboard;
     private readonly TerminalRenderer _renderer;
     private readonly MenuFlyout _defaultContextFlyout = new();
-    private readonly MenuFlyoutItem _copySelectionMenuItem = new() { Text = "Copy" };
+    private readonly MenuFlyoutItem _copySelectionMenuItem = new() { Text = "Copy", Icon = new SymbolIcon(Symbol.Copy) };
+    private readonly MenuFlyoutItem _pasteMenuItem = new() { Text = "Paste", Icon = new SymbolIcon(Symbol.Paste) };
     private readonly DispatcherTimer _renderTimer;
     private readonly DispatcherTimer _blinkTimer;
     private Microsoft.UI.Dispatching.DispatcherQueue? _dispatcherQueue;
@@ -155,6 +162,7 @@ public partial class TerminalControl : SKCanvasElement
         _engine.ClipboardReadRequested += _clipboard.HandleClipboardReadRequested;
         _engine.TransportClosed += OnEngineTransportClosed;
         _engine.ClipboardWritesEnabled = AllowClipboardWrites;
+        _clipboard.EnableImageFilePaste = EnableImageFilePaste;
         _clipboard.SetReadPolicy(ClipboardReadPolicy);
 
         _renderer = new TerminalRenderer();
@@ -164,9 +172,8 @@ public partial class TerminalControl : SKCanvasElement
 
         _copySelectionMenuItem.Click += (_, _) => CopySelectionToClipboard();
         _defaultContextFlyout.Items.Add(_copySelectionMenuItem);
-        var pasteMenuItem = new MenuFlyoutItem { Text = "Paste" };
-        pasteMenuItem.Click += (_, _) => PasteFromClipboard();
-        _defaultContextFlyout.Items.Add(pasteMenuItem);
+        _pasteMenuItem.Click += (_, _) => PasteFromClipboard();
+        _defaultContextFlyout.Items.Add(_pasteMenuItem);
         _defaultContextFlyout.Opened += (_, _) => RefreshContextMenu();
         ContextFlyout ??= _defaultContextFlyout;
         ContextRequested += OnContextRequested;
@@ -272,6 +279,12 @@ public partial class TerminalControl : SKCanvasElement
     {
         get => (bool)GetValue(EnableSelectionCopyShortcutsProperty);
         set => SetValue(EnableSelectionCopyShortcutsProperty, value);
+    }
+
+    public bool EnableImageFilePaste
+    {
+        get => (bool)GetValue(EnableImageFilePasteProperty);
+        set => SetValue(EnableImageFilePasteProperty, value);
     }
 
     public Func<TerminalClipboardReadRequest, CancellationToken, Task<bool>>? ClipboardReadConsentCallback
@@ -516,6 +529,11 @@ public partial class TerminalControl : SKCanvasElement
         _engine.ClipboardWritesEnabled = enabled;
     }
 
+    private void OnImageFilePasteChanged(bool enabled)
+    {
+        _clipboard.EnableImageFilePaste = enabled;
+    }
+
     private void OnSelectionEnabledChanged()
     {
         if (!IsSelectionEnabled)
@@ -541,6 +559,12 @@ public partial class TerminalControl : SKCanvasElement
     private void RefreshContextMenu()
     {
         _copySelectionMenuItem.IsEnabled = IsSelectionEnabled && _engine.GetSelectedText(_selection).Length > 0;
+        var isMacOS = OperatingSystem.IsMacOS();
+        _copySelectionMenuItem.KeyboardAcceleratorTextOverride =
+            EnableSelectionCopyShortcuts && IsSelectionEnabled
+                ? isMacOS ? "⌘C" : "Ctrl+Shift+C"
+                : string.Empty;
+        _pasteMenuItem.KeyboardAcceleratorTextOverride = isMacOS ? "⌘V" : "Ctrl+Shift+V";
     }
 
     private void RefreshSelectionBrush()
@@ -911,6 +935,28 @@ public partial class TerminalControl : SKCanvasElement
             return true;
         }
 
+        var commandDown = OperatingSystem.IsMacOS() && _windowsDown;
+        if (commandDown && !modifiers.Control && !modifiers.Alt && !modifiers.Shift)
+        {
+            if (key == VirtualKey.V)
+            {
+                _suppressNextCharacter = true;
+                _clipboard.Paste();
+                return true;
+            }
+
+            if (key == VirtualKey.C)
+            {
+                _suppressNextCharacter = true;
+                if (EnableSelectionCopyShortcuts && IsSelectionEnabled && _selection.HasSelection)
+                {
+                    CopySelectionToClipboard();
+                }
+
+                return true;
+            }
+        }
+
         if (key == VirtualKey.C && modifiers.Control && !modifiers.Shift && !modifiers.Alt)
         {
             _engine.SendChar('c', modifiers);
@@ -925,7 +971,8 @@ public partial class TerminalControl : SKCanvasElement
 
         if (key == VirtualKey.V && modifiers.Control && !modifiers.Shift && !modifiers.Alt)
         {
-            return false;
+            _engine.SendChar('v', modifiers);
+            return true;
         }
 
         if (key == VirtualKey.Insert && modifiers.Shift && !modifiers.Control && !modifiers.Alt)

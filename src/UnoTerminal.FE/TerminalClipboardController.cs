@@ -1,7 +1,10 @@
 using System.Runtime.InteropServices.WindowsRuntime;
+using System.Text;
 using Microsoft.UI.Dispatching;
+using SkiaSharp;
 using UnoTerminal.FE.Engine;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage.Streams;
 using XTerm.Events;
 
 namespace UnoTerminal.FE;
@@ -18,12 +21,19 @@ internal sealed class TerminalClipboardController
     private CancellationTokenSource? _pasteCancellation;
     private Task? _pasteTask;
     private int _readPolicy = (int)ClipboardReadPolicy.Callback;
+    private int _enableImageFilePaste = 1;
     private Func<TerminalClipboardReadRequest, CancellationToken, Task<bool>>? _consentCallback;
 
     public TerminalClipboardController(TerminalEngine engine, DispatcherQueue? dispatcherQueue)
     {
         _engine = engine;
         _dispatcherQueue = dispatcherQueue;
+    }
+
+    public bool EnableImageFilePaste
+    {
+        get => Volatile.Read(ref _enableImageFilePaste) == 1;
+        set => Volatile.Write(ref _enableImageFilePaste, value ? 1 : 0);
     }
 
     public Func<TerminalClipboardReadRequest, CancellationToken, Task<bool>>? ConsentCallback
@@ -127,12 +137,22 @@ internal sealed class TerminalClipboardController
         try
         {
             var content = Clipboard.GetContent();
-            if (content is null || !content.Contains(StandardDataFormats.Text))
+            if (content is null)
             {
                 return;
             }
 
-            var text = await content.GetTextAsync().AsTask(cancellationToken);
+            string? text = null;
+            if (content.Contains(StandardDataFormats.Text))
+            {
+                text = await content.GetTextAsync().AsTask(cancellationToken);
+            }
+
+            if (string.IsNullOrEmpty(text) && EnableImageFilePaste)
+            {
+                text = await PasteImagePathAsync(content, cancellationToken);
+            }
+
             if (!string.IsNullOrEmpty(text))
             {
                 lock (_pasteGate)
@@ -152,6 +172,50 @@ internal sealed class TerminalClipboardController
         }
     }
 
+    private static async Task<string?> PasteImagePathAsync(DataPackageView content, CancellationToken cancellationToken)
+    {
+        var png = await ReadClipboardPngAsync(content, cancellationToken);
+        if (png is null)
+        {
+            return null;
+        }
+
+        var path = Path.Combine(Path.GetTempPath(), $"UnoTerminal-{Guid.NewGuid():N}.png");
+        await File.WriteAllBytesAsync(path, png, cancellationToken);
+        return path;
+    }
+
+    private static async Task<byte[]?> ReadClipboardPngAsync(DataPackageView content, CancellationToken cancellationToken)
+    {
+        foreach (var mimeType in new[] { "image/png", "image/jpeg" })
+        {
+            if (!content.Contains(mimeType))
+            {
+                continue;
+            }
+
+            var raw = await content.GetDataAsync(mimeType).AsTask(cancellationToken);
+            var bytes = await ToBytesAsync(raw, cancellationToken);
+            var png = bytes is null ? null : ConvertImageBytes(bytes, "image/png");
+            if (png is not null)
+            {
+                return png;
+            }
+        }
+
+        if (content.Contains(StandardDataFormats.Bitmap))
+        {
+            var reference = await content.GetBitmapAsync().AsTask(cancellationToken);
+            var bytes = await ReadStreamReferenceAsync(reference, cancellationToken);
+            if (bytes is not null)
+            {
+                return ConvertImageBytes(bytes, "image/png");
+            }
+        }
+
+        return null;
+    }
+
     private async Task ResolveClipboardReadAsync(
         TerminalEvents.ClipboardReadEventArgs request,
         long generation,
@@ -159,43 +223,25 @@ internal sealed class TerminalClipboardController
         Func<TerminalClipboardReadRequest, CancellationToken, Task<bool>>? consentCallback,
         CancellationToken cancellationToken)
     {
+        byte[]? data = null;
         try
         {
-            if (cancellationToken.IsCancellationRequested || policy != CurrentReadPolicy)
+            if (!cancellationToken.IsCancellationRequested && policy == CurrentReadPolicy)
             {
-                return;
-            }
-
-            if (policy == ClipboardReadPolicy.Callback)
-            {
-                var allowed = await RunOnUiAsync(
-                    () => consentCallback!(new TerminalClipboardReadRequest(request.Target, request.MimeType), cancellationToken)
-                        ?? Task.FromResult(false),
-                    cancellationToken);
-                if (!allowed)
+                var allowed = policy != ClipboardReadPolicy.Callback;
+                if (policy == ClipboardReadPolicy.Callback)
                 {
-                    return;
+                    allowed = await RunOnUiAsync(
+                        () => consentCallback!(new TerminalClipboardReadRequest(request.Target, request.MimeType), cancellationToken)
+                            ?? Task.FromResult(false),
+                        cancellationToken);
                 }
-            }
 
-            if (cancellationToken.IsCancellationRequested || CurrentReadPolicy == ClipboardReadPolicy.Never)
-            {
-                return;
-            }
-
-            var text = await RunOnUiAsync(() => ReadClipboardTextAsync(cancellationToken), cancellationToken);
-            if (text is not null)
-            {
-                lock (_readCancellationGate)
+                if (allowed
+                    && !cancellationToken.IsCancellationRequested
+                    && CurrentReadPolicy != ClipboardReadPolicy.Never)
                 {
-                    var callbackUnchanged = policy != ClipboardReadPolicy.Callback
-                        || ReferenceEquals(consentCallback, ConsentCallback);
-                    if (!cancellationToken.IsCancellationRequested
-                        && policy == CurrentReadPolicy
-                        && callbackUnchanged)
-                    {
-                        _engine.RespondClipboardRead(request, text, generation);
-                    }
+                    data = await RunOnUiAsync(() => ReadClipboardBytesAsync(request.MimeType, cancellationToken), cancellationToken);
                 }
             }
         }
@@ -205,17 +251,166 @@ internal sealed class TerminalClipboardController
         catch (Exception)
         {
         }
+
+        lock (_readCancellationGate)
+        {
+            var callbackUnchanged = policy != ClipboardReadPolicy.Callback
+                || ReferenceEquals(consentCallback, ConsentCallback);
+            if (cancellationToken.IsCancellationRequested
+                || policy != CurrentReadPolicy
+                || !callbackUnchanged)
+            {
+                data = null;
+            }
+
+            _engine.RespondClipboardRead(request, data, generation);
+        }
     }
 
-    private static async Task<string?> ReadClipboardTextAsync(CancellationToken cancellationToken)
+    private static async Task<byte[]?> ReadClipboardBytesAsync(string mimeType, CancellationToken cancellationToken)
     {
         var content = Clipboard.GetContent();
-        if (content is null || !content.Contains(StandardDataFormats.Text))
+        if (content is null)
         {
             return null;
         }
 
-        return await content.GetTextAsync().AsTask(cancellationToken);
+        if (mimeType is "text/plain" or ".")
+        {
+            if (!content.Contains(StandardDataFormats.Text))
+            {
+                return null;
+            }
+
+            var text = await content.GetTextAsync().AsTask(cancellationToken);
+            return text is null ? null : Encoding.UTF8.GetBytes(text);
+        }
+
+        if (mimeType == "text/html" && content.Contains(StandardDataFormats.Html))
+        {
+            var html = await content.GetHtmlFormatAsync().AsTask(cancellationToken);
+            return html is null ? null : Encoding.UTF8.GetBytes(html);
+        }
+
+        if (content.Contains(mimeType))
+        {
+            var raw = await content.GetDataAsync(mimeType).AsTask(cancellationToken);
+            return await ToBytesAsync(raw, cancellationToken);
+        }
+
+        if (mimeType.StartsWith("image/", StringComparison.Ordinal)
+            && content.Contains(StandardDataFormats.Bitmap))
+        {
+            var reference = await content.GetBitmapAsync().AsTask(cancellationToken);
+            var bytes = await ReadStreamReferenceAsync(reference, cancellationToken);
+            return bytes is null ? null : ConvertImageBytes(bytes, mimeType);
+        }
+
+        return null;
+    }
+
+    private static async Task<byte[]?> ToBytesAsync(object? data, CancellationToken cancellationToken)
+    {
+        return data switch
+        {
+            null => null,
+            byte[] bytes => bytes,
+            string text => Encoding.UTF8.GetBytes(text),
+            RandomAccessStreamReference reference => await ReadStreamReferenceAsync(reference, cancellationToken),
+            Stream stream => await ReadAllAsync(stream, cancellationToken),
+            _ => null,
+        };
+    }
+
+    private static async Task<byte[]?> ReadStreamReferenceAsync(RandomAccessStreamReference? reference, CancellationToken cancellationToken)
+    {
+        if (reference is null)
+        {
+            return null;
+        }
+
+        var stream = await reference.OpenReadAsync().AsTask(cancellationToken);
+        return await ReadAllAsync(stream.AsStream(), cancellationToken);
+    }
+
+    private static async Task<byte[]?> ReadAllAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        using var copy = new MemoryStream();
+        await stream.CopyToAsync(copy, cancellationToken);
+        return copy.ToArray();
+    }
+
+    private static byte[]? ConvertImageBytes(byte[] bytes, string mimeType)
+    {
+        if (SniffImageMimeType(bytes) == mimeType)
+        {
+            return bytes;
+        }
+
+        try
+        {
+            var format = mimeType switch
+            {
+                "image/png" => SKEncodedImageFormat.Png,
+                "image/jpeg" => SKEncodedImageFormat.Jpeg,
+                "image/webp" => SKEncodedImageFormat.Webp,
+                "image/bmp" or "image/x-ms-bmp" => SKEncodedImageFormat.Bmp,
+                "image/gif" => SKEncodedImageFormat.Gif,
+                _ => (SKEncodedImageFormat?)null,
+            };
+            if (format is null)
+            {
+                return null;
+            }
+
+            using var bitmap = SKBitmap.Decode(bytes);
+            if (bitmap is null)
+            {
+                return null;
+            }
+
+            using var image = SKImage.FromBitmap(bitmap);
+            using var data = image.Encode(format.Value, 100);
+            return data?.ToArray();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static string? SniffImageMimeType(byte[] bytes)
+    {
+        if (bytes.Length >= 8
+            && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47)
+        {
+            return "image/png";
+        }
+
+        if (bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF)
+        {
+            return "image/jpeg";
+        }
+
+        if (bytes.Length >= 6
+            && bytes[0] == (byte)'G' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F' && bytes[3] == (byte)'8')
+        {
+            return "image/gif";
+        }
+
+        if (bytes.Length >= 12
+            && bytes[0] == (byte)'R' && bytes[1] == (byte)'I' && bytes[2] == (byte)'F' && bytes[3] == (byte)'F'
+            && bytes[8] == (byte)'W' && bytes[9] == (byte)'E' && bytes[10] == (byte)'B' && bytes[11] == (byte)'P')
+        {
+            return "image/webp";
+        }
+
+        if (bytes.Length >= 2 && bytes[0] == (byte)'B' && bytes[1] == (byte)'M')
+        {
+            return "image/bmp";
+        }
+
+        return null;
     }
 
     private Task<T> RunOnUiAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
