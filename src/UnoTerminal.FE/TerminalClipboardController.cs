@@ -21,7 +21,7 @@ internal sealed class TerminalClipboardController
     private CancellationTokenSource? _pasteCancellation;
     private Task? _pasteTask;
     private int _readPolicy = (int)ClipboardReadPolicy.Callback;
-    private int _enableImageFilePaste = 1;
+    private int _enableImageFilePaste;
     private Func<TerminalClipboardReadRequest, CancellationToken, Task<bool>>? _consentCallback;
 
     public TerminalClipboardController(TerminalEngine engine, DispatcherQueue? dispatcherQueue)
