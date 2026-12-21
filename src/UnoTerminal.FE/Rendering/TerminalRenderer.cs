@@ -10,6 +10,9 @@ public sealed class TerminalRenderer : IDisposable
 {
     private readonly Dictionary<(bool Bold, bool Italic), SKTypeface> _typefaces = [];
     private readonly Dictionary<(bool Bold, bool Italic), SKFont> _fonts = [];
+    private readonly Dictionary<(int Codepoint, bool Bold, bool Italic), SKTypeface?> _fallbackTypefaces = [];
+    private readonly Dictionary<(int Codepoint, bool Bold, bool Italic), SKFont> _fallbackFonts = [];
+    private readonly Dictionary<(string Text, bool Bold, bool Italic, float Size), SKFont> _scaledFallbackFonts = [];
     private readonly Dictionary<SKColor, SKPaint> _fillPaints = [];
     private readonly Dictionary<SKColor, SKPaint> _rectPaints = [];
     private string? _fontFamilyName;
@@ -164,6 +167,7 @@ public sealed class TerminalRenderer : IDisposable
         var baseline = y + Metrics.BaselineOffset;
         var length = Math.Min(line.Length, terminal.Cols);
 
+        var runClusters = new List<(string Content, int Cols)>();
         var col = 0;
         while (col < length)
         {
@@ -188,6 +192,7 @@ public sealed class TerminalRenderer : IDisposable
             var startCol = col;
             var cols = 0;
             text.Clear();
+            runClusters.Clear();
             while (col < length)
             {
                 var current = line[col];
@@ -218,6 +223,7 @@ public sealed class TerminalRenderer : IDisposable
                 }
 
                 text.Append(current.Content);
+                runClusters.Add((current.Content, Math.Max(1, current.Width)));
                 cols += Math.Max(1, current.Width);
                 col += Math.Max(1, current.Width);
             }
@@ -264,9 +270,8 @@ public sealed class TerminalRenderer : IDisposable
             }
             else
             {
-                var font = GetFont(bold, italic);
                 var paint = GetTextPaint(color);
-                canvas.DrawText(content, runX, baseline, SKTextAlign.Left, font, paint);
+                DrawRunText(canvas, content, runClusters, runX, baseline, bold, italic, paint);
             }
 
             if (underline)
@@ -339,9 +344,16 @@ public sealed class TerminalRenderer : IDisposable
                     var cell = line[buffer.X];
                     if (cell.Width != 0 && !string.IsNullOrWhiteSpace(cell.Content))
                     {
-                        var font = GetFont(cell.Attributes.IsBold(), cell.Attributes.IsItalic());
                         var paint = GetTextPaint(DefaultBackground ?? SKColors.Black);
-                        canvas.DrawText(cell.Content, x, y + Metrics.BaselineOffset, SKTextAlign.Left, font, paint);
+                        DrawRunText(
+                            canvas,
+                            cell.Content,
+                            new[] { (cell.Content, Math.Max(1, cell.Width)) },
+                            x,
+                            y + Metrics.BaselineOffset,
+                            cell.Attributes.IsBold(),
+                            cell.Attributes.IsItalic(),
+                            paint);
                     }
                 }
 
@@ -393,11 +405,7 @@ public sealed class TerminalRenderer : IDisposable
     {
         if (!_fonts.TryGetValue((bold, italic), out var font))
         {
-            var style = new SKFontStyle(
-                bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
-                SKFontStyleWidth.Normal,
-                italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright);
-            var typeface = SKTypeface.FromFamilyName(_fontFamilyName, style)
+            var typeface = SKTypeface.FromFamilyName(_fontFamilyName, GetStyle(bold, italic))
                 ?? SKTypeface.FromFamilyName(_fontFamilyName, SKFontStyle.Normal)
                 ?? SKTypeface.Default;
             _typefaces[(bold, italic)] = typeface;
@@ -406,6 +414,186 @@ public sealed class TerminalRenderer : IDisposable
         }
 
         return font;
+    }
+
+    private void DrawRunText(
+        SKCanvas canvas,
+        string content,
+        IReadOnlyList<(string Content, int Cols)> clusters,
+        float runX,
+        float baseline,
+        bool bold,
+        bool italic,
+        SKPaint paint)
+    {
+        var primaryFont = GetFont(bold, italic);
+        if (primaryFont.ContainsGlyphs(content))
+        {
+            canvas.DrawText(content, runX, baseline, SKTextAlign.Left, primaryFont, paint);
+            return;
+        }
+
+        var segment = new StringBuilder();
+        SKFont? segmentFont = null;
+        var segmentX = runX;
+        var segmentAllocatedWidth = 0f;
+        var consumedCols = 0;
+
+        void FlushSegment()
+        {
+            if (segmentFont is null || segment.Length == 0)
+            {
+                return;
+            }
+
+            DrawFittedText(
+                canvas,
+                segment.ToString(),
+                segmentX,
+                segmentAllocatedWidth,
+                baseline,
+                segmentFont,
+                bold,
+                italic,
+                paint,
+                fitToCell: !ReferenceEquals(segmentFont, primaryFont));
+            segment.Clear();
+        }
+
+        foreach (var (cluster, clusterCols) in clusters)
+        {
+            var font = ResolveClusterFont(cluster, bold, italic);
+            if (segmentFont is not null && !ReferenceEquals(font, segmentFont))
+            {
+                FlushSegment();
+                segmentFont = null;
+            }
+
+            if (segmentFont is null)
+            {
+                segmentFont = font;
+                segmentX = runX + consumedCols * Metrics.CellWidth;
+                segmentAllocatedWidth = 0;
+            }
+
+            segment.Append(cluster);
+            segmentAllocatedWidth += clusterCols * Metrics.CellWidth;
+            consumedCols += clusterCols;
+        }
+
+        FlushSegment();
+    }
+
+    private void DrawFittedText(
+        SKCanvas canvas,
+        string text,
+        float x,
+        float allocatedWidth,
+        float baseline,
+        SKFont font,
+        bool bold,
+        bool italic,
+        SKPaint paint,
+        bool fitToCell)
+    {
+        if (!fitToCell || allocatedWidth <= 0)
+        {
+            canvas.DrawText(text, x, baseline, SKTextAlign.Left, font, paint);
+            return;
+        }
+
+        var drawFont = font;
+        var measuredWidth = font.MeasureText(text);
+        if (measuredWidth <= 0)
+        {
+            canvas.DrawText(text, x, baseline, SKTextAlign.Left, font, paint);
+            return;
+        }
+
+        if (measuredWidth > allocatedWidth)
+        {
+            var scaledSize = _fontSize * allocatedWidth / measuredWidth;
+            drawFont = GetScaledFallbackFont(text, font, bold, italic, scaledSize);
+            measuredWidth = drawFont.MeasureText(text);
+        }
+
+        var offset = measuredWidth < allocatedWidth ? (allocatedWidth - measuredWidth) / 2 : 0;
+        canvas.DrawText(text, x + offset, baseline, SKTextAlign.Left, drawFont, paint);
+    }
+
+    private SKFont GetScaledFallbackFont(string text, SKFont sourceFont, bool bold, bool italic, float size)
+    {
+        var key = (text, bold, italic, size);
+        if (!_scaledFallbackFonts.TryGetValue(key, out var font))
+        {
+            font = new SKFont(sourceFont.Typeface, size);
+            _scaledFallbackFonts[key] = font;
+        }
+
+        return font;
+    }
+
+    internal SKFont ResolveClusterFont(string cluster, bool bold, bool italic)
+    {
+        var primaryFont = GetFont(bold, italic);
+        if (string.IsNullOrEmpty(cluster) || _fontFamilyName is null || primaryFont.ContainsGlyphs(cluster))
+        {
+            return primaryFont;
+        }
+
+        var codepoint = GetFirstCodepoint(cluster);
+        var key = (codepoint, bold, italic);
+        if (_fallbackTypefaces.TryGetValue(key, out var cachedTypeface))
+        {
+            return cachedTypeface is null ? primaryFont : _fallbackFonts[key];
+        }
+
+        var typeface = SKFontManager.Default?.MatchCharacter(
+            _fontFamilyName,
+            GetStyle(bold, italic),
+            Array.Empty<string>(),
+            codepoint);
+        if (typeface is null)
+        {
+            _fallbackTypefaces[key] = null;
+            return primaryFont;
+        }
+
+        var font = new SKFont(typeface, _fontSize);
+        if (!font.ContainsGlyph(codepoint))
+        {
+            font.Dispose();
+            typeface.Dispose();
+            _fallbackTypefaces[key] = null;
+            return primaryFont;
+        }
+
+        _fallbackTypefaces[key] = typeface;
+        _fallbackFonts[key] = font;
+        return font;
+    }
+
+    private static SKFontStyle GetStyle(bool bold, bool italic)
+    {
+        return new SKFontStyle(
+            bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
+            SKFontStyleWidth.Normal,
+            italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright);
+    }
+
+    private static int GetFirstCodepoint(string cluster)
+    {
+        if (cluster.Length == 0)
+        {
+            return 0;
+        }
+
+        if (char.IsHighSurrogate(cluster[0]) && cluster.Length > 1 && char.IsLowSurrogate(cluster[1]))
+        {
+            return char.ConvertToUtf32(cluster[0], cluster[1]);
+        }
+
+        return cluster[0];
     }
 
     private SKPaint GetTextPaint(SKColor color)
@@ -508,6 +696,24 @@ public sealed class TerminalRenderer : IDisposable
 
     private void ClearFontCache()
     {
+        foreach (var font in _scaledFallbackFonts.Values)
+        {
+            font.Dispose();
+        }
+
+        _scaledFallbackFonts.Clear();
+        foreach (var font in _fallbackFonts.Values)
+        {
+            font.Dispose();
+        }
+
+        _fallbackFonts.Clear();
+        foreach (var typeface in _fallbackTypefaces.Values)
+        {
+            typeface?.Dispose();
+        }
+
+        _fallbackTypefaces.Clear();
         foreach (var font in _fonts.Values)
         {
             font.Dispose();

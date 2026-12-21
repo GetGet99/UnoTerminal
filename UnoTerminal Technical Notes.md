@@ -265,7 +265,10 @@ Verified against the installed XTerm.NET 3.0.5 assembly, pinned in
 - Wide characters and grapheme clusters: a `Width = 2` cell holds the
   whole cluster (ZWJ emoji, flags, combining marks); skip the
   `Width = 0` continuation but allocate both columns when drawing.
-  Emoji fallback fonts are a platform concern (Skia font fallback).
+- Glyphs missing from the primary font are resolved per cluster through the
+  system fallback (`SKFontManager.MatchCharacter`), cached per codepoint
+  including misses, and scaled down to fit their allocated cells. The primary
+  font alone determines cell metrics, so fallback never changes the grid.
 
 ## OpenCode TUI: what "comfortable" requires
 
@@ -351,7 +354,9 @@ run them as owned background work with cancellation on detach; no
   (Consolas on Windows, DejaVu Sans Mono on Linux, Menlo on macOS —
   the UnoVibe `CodeFontsHelper` pattern), overridable by a host
   `FontFamily` property. Cell metrics are always measured from the
-  resolved font.
+  resolved font. Codepoints the primary font lacks (Braille spinners,
+  symbols, emoji) fall back per cluster to a system font covering them,
+  scaled into the allocated cells; metrics stay with the primary font.
 - **Theme:** opaque dark palette by default (`Foreground` white on
   `Background` black, matching the Avalonia sibling). Hosts opt in to
   a different theme via the `Foreground`/`Background` brush
